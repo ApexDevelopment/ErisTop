@@ -1002,7 +1002,8 @@ impl AppleSiliconReport {
         })
     }
 
-    fn sample(&mut self, timebase: mach_timebase_info_data_t, gpu: &mut GpuInfo) {
+    fn sample(&mut self, timebase: mach_timebase_info_data_t, gpu: &mut GpuInfo, max_width: usize) {
+        let hist_cap = (max_width * 2).max(256);
         let sample_chan = if !self.sub_dict.is_null() { self.sub_dict } else { self.chan };
         let cur_sample = unsafe { IOReportCreateSamples(self.sub, sample_chan, ptr::null()) };
         if cur_sample.is_null() {
@@ -1094,8 +1095,8 @@ impl AppleSiliconReport {
         }
 
         if let Some(u) = gpu_util {
-            gpu.gpu_totals.push(u, 256);
-            gpu.mem_utilization_percent.push(u, 128);
+            gpu.gpu_totals.push(u, hist_cap);
+            gpu.mem_utilization_percent.push(u, hist_cap);
         }
         if let Some(w) = gpu_watts {
             gpu.pwr_usage = (w * 1000.0).round() as i64;
@@ -1103,7 +1104,7 @@ impl AppleSiliconReport {
                 gpu.pwr_max_usage = gpu.pwr_usage;
             }
             let pct = ((gpu.pwr_usage as f64 * 100.0) / gpu.pwr_max_usage.max(1) as f64).round() as i64;
-            gpu.gpu_pwr_totals.push(pct.clamp(0, 100), 128);
+            gpu.gpu_pwr_totals.push(pct.clamp(0, 100), hist_cap);
         }
         if let Some(cw) = cpu_watts {
             self.last_cpu_watts = cw as f32;
@@ -1462,7 +1463,7 @@ impl Collector for PlatformCollector {
 
         #[cfg(target_arch = "aarch64")]
         if let Some(ref rep) = apple_report {
-            let mut g = GpuInfo {
+            let g = GpuInfo {
                 name: format!("{raw_brand} GPU"),
                 pwr_max_usage: 20_000,
                 temp_max: 110,
@@ -1483,9 +1484,6 @@ impl Collector for PlatformCollector {
                 },
                 ..Default::default()
             };
-            g.gpu_totals.push(0, 256);
-            g.gpu_vram_totals.push(0, 128);
-            g.gpu_pwr_totals.push(0, 128);
             gpus.pwr_total_max += g.pwr_max_usage;
             gpus.gpus.push(g);
             gpus.recompute_offsets();
@@ -1600,7 +1598,7 @@ impl Collector for PlatformCollector {
             self.core_old_totals[i] = tot;
             self.core_old_idles[i] = id;
             let pct = if dt == 0 { 0 } else { (((dt.saturating_sub(di)) as f64 * 100.0) / dt as f64).round() as i64 };
-            cpu.core_percent[i].push(pct.clamp(0, 100), 40);
+            cpu.core_percent[i].push(pct.clamp(0, 100), 64);
         }
 
         // Correctly deallocate using size_of::<integer_t>() (fixing upstream btop 2x over-dealloc bug!)
@@ -1694,7 +1692,8 @@ impl Collector for PlatformCollector {
     fn collect_gpus(&mut self, cfg: &Config, gpus: &mut GpuCollection, max_width: usize) {
         #[cfg(target_arch = "aarch64")]
         if let (Some(rep), Some(gpu)) = (self.apple_report.as_mut(), gpus.gpus.first_mut()) {
-            rep.sample(self.timebase, gpu);
+            let hist_cap = (max_width * 2).max(256);
+            rep.sample(self.timebase, gpu, max_width);
             if gpu.supported.temp_info
                 && cfg.check_temp
                 && let Some(ref ht) = self.hid_thermals
@@ -1705,7 +1704,7 @@ impl Collector for PlatformCollector {
             if gpu.supported.mem_total && self.total_mem > 0 {
                 gpu.mem_used = self.last_mem_used_unified as i64;
                 let pct = ((gpu.mem_used as f64 * 100.0) / gpu.mem_total as f64).round() as i64;
-                gpu.gpu_vram_totals.push(pct.clamp(0, 100), 128);
+                gpu.gpu_vram_totals.push(pct.clamp(0, 100), hist_cap);
             }
             gpus.update_aggregates(max_width);
         }

@@ -239,7 +239,7 @@ impl App {
         // GPUs
         if show_any_gpu {
             let t0 = if self.debug { Some(Instant::now()) } else { None };
-            let max_w = self.drawer.gpu.width.max(self.drawer.cpu.width).max(60) as usize;
+            let max_w = self.drawer.gpu.width.max(self.drawer.cpu.width).max(self.term.width).max(60) as usize;
             self.collector.collect_gpus(&self.cfg, &mut self.gpus, max_w);
             if let Some(s) = t0 {
                 self.timings.gpu[0] = s.elapsed().as_micros() as u64;

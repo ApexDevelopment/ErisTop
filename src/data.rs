@@ -323,11 +323,12 @@ impl GpuCollection {
                 pwr_sum += gpu.pwr_usage;
             }
             if max_width > 0 {
-                gpu.gpu_totals.trim_to(max_width * 2);
-                gpu.mem_utilization_percent.trim_to(max_width);
-                gpu.gpu_pwr_totals.trim_to(max_width);
+                let cap = max_width * 2;
+                gpu.gpu_totals.trim_to(cap);
+                gpu.mem_utilization_percent.trim_to(cap);
+                gpu.gpu_pwr_totals.trim_to(cap);
                 gpu.temp.trim_to(18);
-                gpu.gpu_vram_totals.trim_to((max_width / 2).max(16));
+                gpu.gpu_vram_totals.trim_to(cap);
             }
         }
         let trim_w = if max_width > 0 { max_width * 2 } else { 256 };

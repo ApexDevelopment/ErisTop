@@ -370,29 +370,30 @@ impl Graph {
         let step: isize = if tty { 1 } else { 2 };
         let mod_bias: f32 = if h == 1 { 0.3 } else { 0.1 };
 
-        // Stack-friendly column value buffer
-        let mut col_pairs: Vec<(i64, i64, bool)> = Vec::with_capacity(w);
+        // Stack-friendly column value buffer: (left_val, right_val, present, has_left)
+        let mut col_pairs: Vec<(i64, i64, bool, bool)> = Vec::with_capacity(w);
         for col in 0..w {
             let cols_from_right = (w - 1 - col) as isize;
             let right_idx = (n as isize - 1) - cols_from_right * step;
             let left_idx = right_idx - 1;
             if right_idx < 0 {
-                col_pairs.push((0, 0, false));
+                col_pairs.push((0, 0, false, false));
             } else {
                 let rv = self.scale_val(get(right_idx as usize));
-                let lv = if left_idx >= 0 { self.scale_val(get(left_idx as usize)) } else { 0 };
-                col_pairs.push((lv, rv, true));
+                let has_left = left_idx >= 0;
+                let lv = if has_left { self.scale_val(get(left_idx as usize)) } else { 0 };
+                col_pairs.push((lv, rv, true, has_left));
             }
         }
 
         if h == 1 {
-            for &(lv, rv, present) in &col_pairs {
+            for &(lv, rv, present, has_left) in &col_pairs {
                 if !present {
                     mv_r(&mut self.cache, 1);
                     continue;
                 }
                 let clamp_min = if self.no_zero { 1 } else { 0 };
-                let r0 = Self::cell_level(lv, 100, 0, mod_bias, clamp_min);
+                let r0 = Self::cell_level(lv, 100, 0, mod_bias, if has_left { clamp_min } else { 0 });
                 let r1 = Self::cell_level(rv, 100, 0, mod_bias, clamp_min);
                 if r0 + r1 == 0 {
                     mv_r(&mut self.cache, 1);
@@ -424,11 +425,12 @@ impl Graph {
                 let is_bottom = horizon == h - 1;
                 let clamp_min = if self.no_zero && is_bottom { 1 } else { 0 };
 
-                for &(lv, rv, present) in &col_pairs {
+                for &(lv, rv, present, has_left) in &col_pairs {
                     if !present {
                         self.cache.push(' ');
                     } else {
-                        let r0 = Self::cell_level(lv, cur_high, cur_low, mod_bias, clamp_min);
+                        let r0 =
+                            Self::cell_level(lv, cur_high, cur_low, mod_bias, if has_left { clamp_min } else { 0 });
                         let r1 = Self::cell_level(rv, cur_high, cur_low, mod_bias, clamp_min);
                         self.cache.push_str(table[r0 * 5 + r1]);
                     }

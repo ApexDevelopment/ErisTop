@@ -446,3 +446,34 @@ fn draw_graphs_meters_boxes_and_menus() {
     cpu.uptime_secs = 42.0;
     assert!(drawer.update_clock(true, 120, &cfg, &theme, &cpu));
 }
+
+#[test]
+fn wide_graph_fills_full_width_and_smooth_odd_edge() {
+    let cfg = Config::default();
+    let mut theme = Theme::new(vec![]);
+    theme.apply(&cfg);
+
+    // Odd sample count (1 sample): leftmost braille cell must have empty left dot ("⢀" up / "⠈" down)
+    let mut h1 = History::with_capacity(8);
+    h1.push(0, 16);
+    let mut g_up = Graph::new(10, 4, None, symbols::GraphSymbol::Braille, false, true, 0, 0);
+    let mut out_up = String::new();
+    g_up.render_into(&mut out_up, &h1, false, &theme);
+    assert!(out_up.ends_with("⢀"), "expected single right dot on odd sample, got {out_up:?}");
+
+    let mut g_dn = Graph::new(10, 4, None, symbols::GraphSymbol::Braille, true, true, 0, 0);
+    let mut out_dn = String::new();
+    g_dn.render_into(&mut out_dn, &h1, false, &theme);
+    assert!(out_dn.contains("⠈"), "expected single top-right dot on inverted odd sample, got {out_dn:?}");
+
+    // Wide terminal graph (> 128 cols, e.g. 160 cols = 320 samples) must have zero leading spaces
+    let mut h_wide = History::with_capacity(400);
+    for _ in 0..320 {
+        h_wide.push(10, 400);
+    }
+    let mut g_wide = Graph::new(160, 4, None, symbols::GraphSymbol::Braille, true, true, 0, 0);
+    let mut out_wide = String::new();
+    g_wide.render_into(&mut out_wide, &h_wide, false, &theme);
+    // First row of inverted graph (no_zero = true) must start immediately with braille dots, not spaces
+    assert!(!out_wide.starts_with(' '), "wide graph unexpectedly cut off on the left");
+}

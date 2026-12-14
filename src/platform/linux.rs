@@ -242,14 +242,15 @@ impl NvmlBackend {
         }
     }
 
-    fn collect(&self, slice: &mut [GpuInfo], cfg: &Config) {
+    fn collect(&self, slice: &mut [GpuInfo], cfg: &Config, max_width: usize) {
+        let hist_cap = (max_width * 2).max(256);
         for (h, g) in self.devices.iter().zip(slice.iter_mut()) {
             unsafe {
                 if g.supported.gpu_utilization {
                     let mut u = NvmlUtilization::default();
                     if (self.get_util)(*h, &mut u) == 0 {
-                        g.gpu_totals.push((u.gpu as i64).clamp(0, 100), 256);
-                        g.mem_utilization_percent.push((u.memory as i64).clamp(0, 100), 128);
+                        g.gpu_totals.push((u.gpu as i64).clamp(0, 100), hist_cap);
+                        g.mem_utilization_percent.push((u.memory as i64).clamp(0, 100), hist_cap);
                     }
                 }
                 if g.supported.gpu_clock {
@@ -272,7 +273,7 @@ impl NvmlBackend {
                             g.pwr_max_usage = g.pwr_usage;
                         }
                         let pct = ((g.pwr_usage as f64 * 100.0) / g.pwr_max_usage.max(1) as f64).round() as i64;
-                        g.gpu_pwr_totals.push(pct.clamp(0, 100), 128);
+                        g.gpu_pwr_totals.push(pct.clamp(0, 100), hist_cap);
                     }
                 }
                 if g.supported.pwr_state {
@@ -294,7 +295,7 @@ impl NvmlBackend {
                         g.mem_used = m.used as i64;
                         if g.mem_total > 0 {
                             let pct = ((g.mem_used as f64 * 100.0) / g.mem_total as f64).round() as i64;
-                            g.gpu_vram_totals.push(pct.clamp(0, 100), 128);
+                            g.gpu_vram_totals.push(pct.clamp(0, 100), hist_cap);
                         }
                     }
                 }
@@ -419,11 +420,12 @@ impl SysfsGpuCard {
         cards
     }
 
-    fn collect(&self, g: &mut GpuInfo, cfg: &Config) {
+    fn collect(&self, g: &mut GpuInfo, cfg: &Config, max_width: usize) {
+        let hist_cap = (max_width * 2).max(256);
         if g.supported.gpu_utilization
             && let Some(v) = read_i64(self.device_dir.join("gpu_busy_percent"))
         {
-            g.gpu_totals.push(v.clamp(0, 100), 256);
+            g.gpu_totals.push(v.clamp(0, 100), hist_cap);
         }
         if g.supported.temp_info
             && cfg.check_temp
@@ -442,7 +444,7 @@ impl SysfsGpuCard {
             }
             if g.pwr_max_usage > 0 {
                 let pct = ((g.pwr_usage as f64 * 100.0) / g.pwr_max_usage as f64).round() as i64;
-                g.gpu_pwr_totals.push(pct.clamp(0, 100), 128);
+                g.gpu_pwr_totals.push(pct.clamp(0, 100), hist_cap);
             }
         }
         if g.supported.gpu_clock
@@ -458,7 +460,7 @@ impl SysfsGpuCard {
             g.mem_used = used;
             if tot > 0 {
                 let pct = ((used as f64 * 100.0) / tot as f64).round() as i64;
-                g.gpu_vram_totals.push(pct.clamp(0, 100), 128);
+                g.gpu_vram_totals.push(pct.clamp(0, 100), hist_cap);
             }
         }
     }
@@ -1371,12 +1373,12 @@ impl Collector for PlatformCollector {
     fn collect_gpus(&mut self, cfg: &Config, gpus: &mut GpuCollection, max_width: usize) {
         if let Some(ref nv) = self.nvml {
             let end = self.nvml_count.min(gpus.gpus.len());
-            nv.collect(&mut gpus.gpus[..end], cfg);
+            nv.collect(&mut gpus.gpus[..end], cfg, max_width);
         }
         for (i, card) in self.sysfs_gpus.iter().enumerate() {
             let idx = self.nvml_count + i;
             if idx < gpus.gpus.len() {
-                card.collect(&mut gpus.gpus[idx], cfg);
+                card.collect(&mut gpus.gpus[idx], cfg, max_width);
             }
         }
         gpus.update_aggregates(max_width);
