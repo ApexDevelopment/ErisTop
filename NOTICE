@@ -1,0 +1,10 @@
+ErisTop (etop)
+Copyright (C) 2026 Eriskii
+
+ErisTop is a from-scratch Rust rewrite inspired by btop++ by Aristocratos
+(https://github.com/aristocratos/btop), originally licensed under the
+Apache License, Version 2.0.
+
+The bundled theme files in themes/*.theme are derived from upstream btop++
+(Apache License, Version 2.0). Full Apache-2.0 terms apply to those theme
+definitions: https://www.apache.org/licenses/LICENSE-2.0
